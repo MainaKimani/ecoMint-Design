@@ -1,0 +1,6 @@
+{
+  "name": "EcoMint — E-Waste Buyback",
+  "description": "Old tech. Fresh cash. Green Kenya. Interactive mobile screens for Minter, Rider, Hub Agent, and Admin workflows.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

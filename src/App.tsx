@@ -30,8 +30,8 @@ import {EcoMintLogoMark} from './components/EcoMintIllustrations';
 import {MinterScreens} from './components/screens/MinterScreens';
 import {RiderApplicationFlow} from './components/screens/RiderApplicationFlow';
 import {RiderScreenId, RiderScreens} from './components/screens/RiderScreens';
-import {HubScreens} from './components/screens/HubScreens';
-import {AdminScreens} from './components/screens/AdminScreens';
+import {HubScreenId, HubScreens} from './components/screens/HubScreens';
+import {AdminScreenId, AdminScreens} from './components/screens/AdminScreens';
 import {
   DesignDirectionId,
   DesignSystemPreview,
@@ -44,9 +44,13 @@ import {
   TwoFactorScreenId,
   TwoFactorScreens,
 } from './components/screens/TwoFactorScreens';
+import {LandingPage} from './components/LandingPage';
+import {WebConsoleEntryScreens} from './components/WebConsoleEntryScreens';
+import {HubWebConsole} from './components/HubWebConsole';
+import {AdminWebConsole} from './components/AdminWebConsole';
 
-type AppViewMode = 'auth' | 'design-system' | 'prototype';
-type AuthFlowGroup = 'onboarding' | '2fa';
+type AppViewMode = 'landing' | 'auth' | 'design-system' | 'prototype';
+type AuthFlowGroup = 'web-console' | '2fa' | 'onboarding';
 
 const AUTH_STEPS_META: {
   id: AuthScreenId;
@@ -102,10 +106,10 @@ const ROLE_META: Record<
   },
   hub: {
     navLabel: 'Hub Agent',
-    person: 'Achieng Omondi · Westlands Hub',
-    context: 'USB barcode scanner + Floor phone',
+    person: 'Achieng Omondi · EcoMint Hub, Ruaka',
+    context: 'Mobile Floor Phone + QR Scanner',
     summary:
-      'Receives rider bags, re-weighs items against doorstep tags, and approves release or flags holds without altering the doorstep price.',
+      'Receives incoming Ruaka & Kasarani rider loads, scans & re-weighs items against doorstep tags, completes checks for Admin approval, and grades devices with required data wipe.',
   },
   admin: {
     navLabel: 'Admin',
@@ -125,15 +129,15 @@ const STATE_OPTIONS: {id: ScreenStateMode; label: string}[] = [
 ];
 
 export default function App() {
-  const [viewMode, setViewMode] = useState<AppViewMode>('prototype');
-  const [authFlowGroup, setAuthFlowGroup] = useState<AuthFlowGroup>('2fa');
+  const [viewMode, setViewMode] = useState<AppViewMode>('landing');
+  const [authFlowGroup, setAuthFlowGroup] = useState<AuthFlowGroup>('web-console');
   const [authScreen, setAuthScreen] = useState<AuthScreenId>('signup');
   const [twoFactorScreen, setTwoFactorScreen] =
     useState<TwoFactorScreenId>('setup-qr');
   const [twoFactorPersona, setTwoFactorPersona] = useState<'Admin' | 'Hub Lead'>('Admin');
   const [selectedDirection, setSelectedDirection] =
     useState<DesignDirectionId>('mint-ledger');
-  const [role, setRole] = useState<UserRole>('rider');
+  const [role, setRole] = useState<UserRole>('hub');
   const [minterJourneyState, setMinterJourneyState] =
     useState<MinterJourneyState>('booked');
   const [priceCheckOpen, setPriceCheckOpen] = useState<boolean>(false);
@@ -149,6 +153,10 @@ export default function App() {
   const [riderAppOpen, setRiderAppOpen] = useState<boolean>(false);
   const [riderAppStep, setRiderAppStep] = useState<RiderApplicationStepId>('intro');
   const [riderScreen, setRiderScreen] = useState<RiderScreenId>('home');
+  const [hubScreen, setHubScreen] = useState<HubScreenId>('home');
+  const [hubFormFactor, setHubFormFactor] = useState<'desktop' | 'mobile'>('desktop');
+  const [adminFormFactor, setAdminFormFactor] = useState<'desktop' | 'mobile'>('desktop');
+  const [adminScreen, setAdminScreen] = useState<AdminScreenId>('dashboard');
   const [stateMode, setStateMode] = useState<ScreenStateMode>('live');
   const [pickups, setPickups] = useState<PickupRecord[]>(INITIAL_PICKUPS);
 
@@ -167,6 +175,8 @@ export default function App() {
     setRiderAppOpen(false);
     setRiderAppStep('intro');
     setRiderScreen('home');
+    setHubScreen('home');
+    setAdminScreen('dashboard');
     setAuthScreen('splash');
     setTwoFactorScreen('setup-qr');
   };
@@ -354,6 +364,17 @@ export default function App() {
         >
           <button
             type="button"
+            onClick={() => setViewMode('landing')}
+            className={`py-1.5 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+              viewMode === 'landing'
+                ? 'border-[#0C291E] text-[#0C291E] font-bold'
+                : 'border-transparent hover:text-[#0C291E]'
+            }`}
+          >
+            ecomint.co.ke
+          </button>
+          <button
+            type="button"
             onClick={() => setViewMode('auth')}
             className={`py-1.5 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
               viewMode === 'auth'
@@ -426,6 +447,17 @@ export default function App() {
       <div className="md:hidden bg-white border-b border-[#E5E0D5] px-3 py-2 flex items-center gap-1.5 overflow-x-auto">
         <button
           type="button"
+          onClick={() => setViewMode('landing')}
+          className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 ${
+            viewMode === 'landing'
+              ? 'bg-[#2EE59D] text-[#0C291E]'
+              : 'bg-[#F4F1EA] text-[#446155]'
+          }`}
+        >
+          ecomint.co.ke
+        </button>
+        <button
+          type="button"
           onClick={() => setViewMode('auth')}
           className={`min-h-[40px] px-3 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 ${
             viewMode === 'auth'
@@ -466,7 +498,66 @@ export default function App() {
       </div>
 
       {/* Main Content */}
-      {viewMode === 'auth' ? (
+      {viewMode === 'landing' ? (
+        <main className="flex-1">
+          <LandingPage
+            onOpenMinterApp={() => {
+              setRole('minter');
+              setPriceCheckOpen(true);
+              setPriceCheckStep('category');
+              setCollectionDayOpen(false);
+              setPostCollectionOpen(false);
+              setViewMode('prototype');
+            }}
+            onOpenRiderApplication={() => {
+              setRole('rider');
+              setRiderAppOpen(true);
+              setRiderAppStep('intro');
+              setViewMode('prototype');
+            }}
+          />
+        </main>
+      ) : viewMode === 'auth' ? (
+        authFlowGroup === 'web-console' ? (
+          <main className="flex-1">
+            <div className="max-w-[1440px] mx-auto px-4 lg:px-8 pt-6">
+              <div className="inline-flex flex-wrap items-center gap-1.5 p-1 rounded-2xl bg-white border border-[#E5E0D5]">
+                {(
+                  [
+                    {id: 'web-console', label: 'Web Console Entry (Desktop)'},
+                    {id: '2fa', label: 'Admin & Hub Lead 2FA Mobile (5)'},
+                    {id: 'onboarding', label: 'Minter Sign-Up & Auth (8)'},
+                  ] as const
+                ).map((g) => (
+                  <button
+                    key={g.id}
+                    type="button"
+                    onClick={() => setAuthFlowGroup(g.id)}
+                    className={`min-h-[40px] px-3.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap ${
+                      authFlowGroup === g.id
+                        ? 'bg-[#0C291E] text-white'
+                        : 'text-[#446155] hover:text-[#0C291E]'
+                    }`}
+                  >
+                    {g.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <WebConsoleEntryScreens
+              onEnterConsole={(enteredPersona) => {
+                if (enteredPersona === 'Admin') {
+                  setRole('admin');
+                  setAdminFormFactor('desktop');
+                } else {
+                  setRole('hub');
+                  setHubFormFactor('desktop');
+                }
+                setViewMode('prototype');
+              }}
+            />
+          </main>
+        ) : (
         <main className="flex-1 max-w-7xl w-full mx-auto px-4 lg:px-8 py-6 lg:py-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             <div className="lg:col-span-5 flex flex-col items-center">
@@ -542,28 +633,35 @@ export default function App() {
                 </div>
 
                 {/* Flow Group Switcher */}
-                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#F2EFE6] mb-5">
+                <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#F2EFE6] mb-5">
+                  <button
+                    type="button"
+                    onClick={() => setAuthFlowGroup('web-console')}
+                    className="min-h-[44px] px-2.5 rounded-xl text-xs font-bold transition-colors text-[#446155] hover:text-[#0C291E]"
+                  >
+                    Web Console (5)
+                  </button>
                   <button
                     type="button"
                     onClick={() => setAuthFlowGroup('2fa')}
-                    className={`min-h-[44px] px-3 rounded-xl text-xs font-bold transition-colors ${
+                    className={`min-h-[44px] px-2.5 rounded-xl text-xs font-bold transition-colors ${
                       authFlowGroup === '2fa'
                         ? 'bg-[#0C291E] text-white'
                         : 'text-[#446155] hover:text-[#0C291E]'
                     }`}
                   >
-                    Admin &amp; Hub Lead 2FA (5)
+                    Mobile 2FA (5)
                   </button>
                   <button
                     type="button"
                     onClick={() => setAuthFlowGroup('onboarding')}
-                    className={`min-h-[44px] px-3 rounded-xl text-xs font-bold transition-colors ${
+                    className={`min-h-[44px] px-2.5 rounded-xl text-xs font-bold transition-colors ${
                       authFlowGroup === 'onboarding'
                         ? 'bg-[#0C291E] text-white'
                         : 'text-[#446155] hover:text-[#0C291E]'
                     }`}
                   >
-                    Sign-Up &amp; Auth (8)
+                    Minter Auth (8)
                   </button>
                 </div>
 
@@ -682,6 +780,7 @@ export default function App() {
             </aside>
           </div>
         </main>
+        )
       ) : viewMode === 'design-system' ? (
         <main className="flex-1">
           <DesignSystemPreview
@@ -690,6 +789,68 @@ export default function App() {
             onOpenPrototype={() => setViewMode('prototype')}
           />
         </main>
+      ) : (role === 'hub' && hubFormFactor === 'desktop') ||
+        (role === 'admin' && adminFormFactor === 'desktop') ? (
+        <main className="flex-1">
+          <div className="max-w-[1440px] mx-auto px-4 lg:px-6 pt-5 flex flex-wrap items-center justify-between gap-3">
+            <div className="inline-flex flex-wrap items-center gap-1.5 p-1 rounded-2xl bg-white border border-[#E5E0D5]">
+              <button
+                type="button"
+                onClick={() => {
+                  setRole('hub');
+                  setHubFormFactor('desktop');
+                }}
+                className={`min-h-[38px] px-3.5 rounded-xl text-xs whitespace-nowrap transition-colors ${
+                  role === 'hub' && hubFormFactor === 'desktop'
+                    ? 'bg-[#0C291E] text-white font-bold'
+                    : 'font-semibold text-[#446155] hover:text-[#0C291E]'
+                }`}
+              >
+                Hub Desk Console (Desktop)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRole('admin');
+                  setAdminFormFactor('desktop');
+                }}
+                className={`min-h-[38px] px-3.5 rounded-xl text-xs whitespace-nowrap transition-colors ${
+                  role === 'admin' && adminFormFactor === 'desktop'
+                    ? 'bg-[#0C291E] text-white font-bold'
+                    : 'font-semibold text-[#446155] hover:text-[#0C291E]'
+                }`}
+              >
+                Admin Web Console (Desktop)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRole('hub');
+                  setHubFormFactor('mobile');
+                }}
+                className="min-h-[38px] px-3.5 rounded-xl text-xs font-semibold text-[#446155] hover:text-[#0C291E] whitespace-nowrap"
+              >
+                Hub Mobile (390 px)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setRole('admin');
+                  setAdminFormFactor('mobile');
+                }}
+                className="min-h-[38px] px-3.5 rounded-xl text-xs font-semibold text-[#446155] hover:text-[#0C291E] whitespace-nowrap"
+              >
+                Admin Mobile (390 px)
+              </button>
+            </div>
+            <span className="text-xs font-medium text-[#446155]">
+              {role === 'admin'
+                ? 'Finance & Ops Console · Nairobi · M-Pesa B2C Disbursements'
+                : 'EcoMint Hub, Ruaka · Keyboard-first intake desk'}
+            </span>
+          </div>
+          {role === 'admin' ? <AdminWebConsole /> : <HubWebConsole />}
+        </main>
       ) : (
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 lg:px-8 py-6 lg:py-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -697,7 +858,7 @@ export default function App() {
           <div className="lg:col-span-5 flex flex-col items-center">
             <AndroidPhoneFrame
               isOffline={stateMode === 'offline'}
-              darkStatus={role === 'rider' && !riderAppOpen}
+              darkStatus={(role === 'rider' && !riderAppOpen) || role === 'hub' || role === 'admin'}
             >
               {role === 'minter' && (
                 <MinterScreens
@@ -788,6 +949,8 @@ export default function App() {
                 <HubScreens
                   pickups={pickups}
                   stateMode={stateMode}
+                  activeScreenOverride={hubScreen}
+                  onScreenChange={setHubScreen}
                   onRetry={() => setStateMode('live')}
                   onHubUpdate={handleHubUpdate}
                 />
@@ -796,6 +959,8 @@ export default function App() {
                 <AdminScreens
                   pickups={pickups}
                   stateMode={stateMode}
+                  activeScreenOverride={adminScreen}
+                  onScreenChange={setAdminScreen}
                   onRetry={() => setStateMode('live')}
                   onAdminPayoutAction={handleAdminPayoutAction}
                 />
@@ -1248,6 +1413,95 @@ export default function App() {
                 <div className="pt-4 border-t border-[#ECE8DD]">
                   <div className="mb-3">
                     <h3 className="font-display text-base font-bold text-[#0C291E]">
+                      Rider Doorstep Flow · 4 Items (7 Screens)
+                    </h3>
+                    <p className="text-xs text-[#446155] mt-0.5">
+                      Item verify &amp; condition change, numeric keypad weigh (0.19 kg + bulk rate), QR sticker scanner states, KES 3,610 summary, 4-digit pickup code, mark missed, and 48.6 kg load view.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {(
+                      [
+                        {id: 'doorstep-verify', label: '1. Item verify'},
+                        {id: 'doorstep-weigh', label: '2. Weigh (0.19 kg)'},
+                        {id: 'doorstep-tag', label: '3. Tag QR scanner'},
+                        {id: 'doorstep-summary', label: '4. Summary (3,610)'},
+                        {id: 'doorstep-code', label: '5. Pickup code'},
+                        {id: 'doorstep-missed', label: '6. Mark missed'},
+                        {id: 'doorstep-load', label: '7. Load (48.6 kg)'},
+                      ] as const
+                    ).map((dStep) => {
+                      const active = !riderAppOpen && riderScreen === dStep.id;
+                      return (
+                        <button
+                          key={dStep.id}
+                          type="button"
+                          onClick={() => {
+                            setStateMode('live');
+                            setRiderAppOpen(false);
+                            setRiderScreen(dStep.id);
+                          }}
+                          className={`min-h-[44px] px-3 py-2 rounded-xl text-left text-xs font-semibold border transition-colors ${
+                            active
+                              ? 'bg-[#F5B700] text-[#0C291E] border-[#0C291E]'
+                              : 'bg-[#FAF8F2] text-[#2D4A3E] border-[#E5E0D5] hover:border-[#0C291E]/35'
+                          }`}
+                        >
+                          {dStep.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="pt-4 border-t border-[#ECE8DD]">
+                  <div className="mb-3">
+                    <h3 className="font-display text-base font-bold text-[#0C291E]">
+                      Hub Arrival, Earnings &amp; Rider Ops (6 Screens)
+                    </h3>
+                    <p className="text-xs text-[#446155] mt-0.5">
+                      Hub QR check-in with flags, KES 1,140 trip fee breakdown, weekly &amp; monthly earnings, Wed 11 Dec day off, urgent incident report, and performance + kit held.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    {(
+                      [
+                        {id: 'hub-arrival', label: '1. Arriving at hub'},
+                        {id: 'trip-summary', label: '2. Trip summary (1,140)'},
+                        {id: 'wallet', label: '3. Earnings & trips'},
+                        {id: 'time-off', label: "4. Can't work (11 Dec)"},
+                        {id: 'incident', label: '5. Report incident'},
+                        {id: 'profile', label: '6. Profile & kit held'},
+                      ] as const
+                    ).map((hStep) => {
+                      const active = !riderAppOpen && riderScreen === hStep.id;
+                      return (
+                        <button
+                          key={hStep.id}
+                          type="button"
+                          onClick={() => {
+                            setStateMode('live');
+                            setRiderAppOpen(false);
+                            setRiderScreen(hStep.id);
+                          }}
+                          className={`min-h-[44px] px-3 py-2 rounded-xl text-left text-xs font-semibold border transition-colors ${
+                            active
+                              ? 'bg-[#0C291E] text-white border-[#0C291E]'
+                              : 'bg-[#FAF8F2] text-[#2D4A3E] border-[#E5E0D5] hover:border-[#0C291E]/35'
+                          }`}
+                        >
+                          {hStep.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="pt-4 border-t border-[#ECE8DD]">
+                  <div className="mb-3">
+                    <h3 className="font-display text-base font-bold text-[#0C291E]">
                       Rider Onboarding &amp; Application (8 Screens)
                     </h3>
                     <p className="text-xs text-[#446155] mt-0.5">
@@ -1289,6 +1543,125 @@ export default function App() {
                       );
                     })}
                   </div>
+                </div>
+              </section>
+            )}
+
+            {/* Hub Agent Mobile Workbench (when role === 'hub') */}
+            {role === 'hub' && (
+              <section className="rounded-3xl bg-white border border-[#E5E0D5] p-6 space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="font-display text-lg font-bold text-[#0C291E]">
+                      EcoMint Hub, Ruaka · Hub Agent (5 Mobile Screens)
+                    </h2>
+                    <p className="text-xs text-[#446155] mt-0.5">
+                      Incoming Ruaka &amp; Kasarani rider trips, QR check-in, camera scan + bench scale re-weighing with green/flag rows, complete check for Admin approval, and grading with mandatory data wipe confirmation.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setHubFormFactor('desktop')}
+                    className="min-h-[40px] px-3.5 rounded-xl bg-[#0C291E] text-white text-xs font-bold whitespace-nowrap shrink-0"
+                  >
+                    Open Hub Desk Console (Desktop)
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {(
+                    [
+                      {id: 'home', label: '1. Hub home'},
+                      {id: 'receive-trip', label: '2. Receive a trip'},
+                      {id: 'scan-weigh', label: '3. Scan & re-weigh'},
+                      {id: 'complete-check', label: '4. Complete check (12/1/1)'},
+                      {id: 'grade-item', label: '5. Grade an item'},
+                    ] as const
+                  ).map((hStep) => {
+                    const active = hubScreen === hStep.id;
+                    return (
+                      <button
+                        key={hStep.id}
+                        type="button"
+                        onClick={() => {
+                          setStateMode('live');
+                          setHubScreen(hStep.id);
+                        }}
+                        className={`min-h-[44px] px-3 py-2 rounded-xl text-left text-xs font-semibold border transition-colors ${
+                          active
+                            ? 'bg-[#2EE59D] text-[#0C291E] border-[#0C291E]'
+                            : 'bg-[#FAF8F2] text-[#2D4A3E] border-[#E5E0D5] hover:border-[#0C291E]/35'
+                        }`}
+                      >
+                        {hStep.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            {/* Admin Ops Manager Mobile Workbench (when role === 'admin') */}
+            {role === 'admin' && (
+              <section className="rounded-3xl bg-white border border-[#E5E0D5] p-6 space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="font-display text-lg font-bold text-[#0C291E]">
+                      Ops Manager · Admin Mobile (4 Screens)
+                    </h2>
+                    <p className="text-xs text-[#446155] mt-0.5">
+                      Mobile hub-visit view: Nairobi regional trip progress &amp; payout readiness, trip-grouped Approval Queue (clean vs flagged), side-by-side rider vs hub Pickup Decision with required Hold/Reject reason, and M-Pesa float Confirmation Sheet.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setAdminFormFactor('desktop')}
+                      className="min-h-[40px] px-3.5 rounded-xl bg-[#0C291E] text-white text-xs font-bold whitespace-nowrap"
+                    >
+                      Open Admin Web Console (Desktop)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRole('hub');
+                        setHubFormFactor('desktop');
+                      }}
+                      className="min-h-[40px] px-3.5 rounded-xl bg-[#FAF8F2] border border-[#E5E0D5] text-[#0C291E] text-xs font-bold whitespace-nowrap"
+                    >
+                      Hub Desk Console
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      {id: 'dashboard', label: '1. Dashboard'},
+                      {id: 'approval-queue', label: '2. Approval queue (Trips)'},
+                      {id: 'pickup-decision', label: '3. Pickup decision'},
+                      {id: 'confirm-sheet', label: '4. M-Pesa confirm sheet'},
+                    ] as const
+                  ).map((aStep) => {
+                    const active = adminScreen === aStep.id;
+                    return (
+                      <button
+                        key={aStep.id}
+                        type="button"
+                        onClick={() => {
+                          setStateMode('live');
+                          setAdminScreen(aStep.id);
+                        }}
+                        className={`min-h-[44px] px-3 py-2 rounded-xl text-left text-xs font-semibold border transition-colors ${
+                          active
+                            ? 'bg-[#2EE59D] text-[#0C291E] border-[#0C291E]'
+                            : 'bg-[#FAF8F2] text-[#2D4A3E] border-[#E5E0D5] hover:border-[#0C291E]/35'
+                        }`}
+                      >
+                        {aStep.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </section>
             )}

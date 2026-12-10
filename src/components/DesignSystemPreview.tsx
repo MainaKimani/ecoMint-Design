@@ -21,6 +21,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import {ItemStatus, MoneyStatus} from '../types/ecomint';
+import {DesktopDesignSystemPreview} from './DesktopDesignSystemPreview';
 
 export type DesignDirectionId = 'mint-ledger' | 'nairobi-botanical';
 
@@ -898,42 +899,79 @@ export function DesignSystemPreview({
   onSelectDirection: (id: DesignDirectionId) => void;
   onOpenPrototype: () => void;
 }) {
+  const [surface, setSurface] = useState<'desktop' | 'mobile'>('desktop');
+
   return (
-    <div className="max-w-7xl w-full mx-auto px-4 lg:px-8 py-6 lg:py-8 space-y-6">
+    <div className="w-full max-w-[1440px] mx-auto py-6 lg:py-8 space-y-4">
       {/* Intro Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#E2DDD0] pb-5">
+      <div className="px-4 lg:px-8 flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-[#E2DDD0] pb-5">
         <div>
           <p className="text-xs font-semibold text-[#0D7A52]">
             EcoMint · Old tech. Fresh cash. Green Kenya.
           </p>
           <h1 className="font-display text-2xl lg:text-3xl font-bold text-[#0C291E] mt-1">
-            Mobile Design System Preview (390 px)
+            {surface === 'desktop'
+              ? 'Desktop Ops Console Design System (1440 px)'
+              : 'Mobile Design System Preview (390 px)'}
           </h1>
           <p className="text-sm text-[#446155] mt-1 max-w-2xl">
-            Compare two light-theme visual directions side by side at 390 px wide — featuring My Wallet navigation, Wednesday &amp; Saturday zone pickup schedules, and distinct item vs. payment status systems.
+            {surface === 'desktop'
+              ? 'Dense, friendly Nairobi operations console tokens — sharing Fresh Mint, Forest Ink, Warm Chalk, and dual item/payment chips with the mobile app.'
+              : 'Compare two light-theme visual directions side by side at 390 px wide — featuring My Wallet navigation, Wednesday & Saturday zone pickup schedules, and distinct item vs. payment status systems.'}
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onOpenPrototype}
-          className="min-h-[48px] px-5 rounded-xl bg-[#2EE59D] text-[#0C291E] font-bold text-xs whitespace-nowrap shrink-0 self-start md:self-auto active:scale-[0.98] transition-transform"
-        >
-          Open interactive 4-role screens
-        </button>
+        <div className="flex flex-wrap items-center gap-3 self-start lg:self-auto">
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-[#EAE5D9] border border-[#DFD9CA]">
+            <button
+              type="button"
+              onClick={() => setSurface('desktop')}
+              className={`min-h-[40px] px-3.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
+                surface === 'desktop'
+                  ? 'bg-[#0C291E] text-white'
+                  : 'text-[#446155] hover:text-[#0C291E]'
+              }`}
+            >
+              Desktop Console (1440 px)
+            </button>
+            <button
+              type="button"
+              onClick={() => setSurface('mobile')}
+              className={`min-h-[40px] px-3.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
+                surface === 'mobile'
+                  ? 'bg-[#0C291E] text-white'
+                  : 'text-[#446155] hover:text-[#0C291E]'
+              }`}
+            >
+              Mobile App (390 px)
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenPrototype}
+            className="min-h-[48px] px-5 rounded-xl bg-[#2EE59D] text-[#0C291E] font-bold text-xs whitespace-nowrap shrink-0 active:scale-[0.98] transition-transform"
+          >
+            Open interactive 4-role screens
+          </button>
+        </div>
       </div>
 
-      {/* Two 390px Artboards Side by Side */}
-      <div className="flex flex-col lg:flex-row items-center lg:items-start justify-center gap-8">
-        {DIRECTIONS.map((theme) => (
-          <DirectionColumn
-            key={theme.id}
-            theme={theme}
-            selectedDirection={selectedDirection}
-            onSelectDirection={onSelectDirection}
-          />
-        ))}
-      </div>
+      {surface === 'desktop' ? (
+        <DesktopDesignSystemPreview />
+      ) : (
+        /* Two 390px Artboards Side by Side */
+        <div className="px-4 lg:px-8 flex flex-col lg:flex-row items-center lg:items-start justify-center gap-8 pt-2">
+          {DIRECTIONS.map((theme) => (
+            <DirectionColumn
+              key={theme.id}
+              theme={theme}
+              selectedDirection={selectedDirection}
+              onSelectDirection={onSelectDirection}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

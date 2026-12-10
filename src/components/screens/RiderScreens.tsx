@@ -10,14 +10,12 @@ import {
   List,
   Map as MapIcon,
   MapPin,
-  Minus,
   Navigation,
   Package,
   Phone,
-  Plus,
-  QrCode,
   RefreshCw,
   Scale,
+  User,
   Wallet,
   WifiOff,
   X,
@@ -25,8 +23,27 @@ import {
 import {ItemStatus, PickupItem, PickupRecord, ScreenStateMode} from '../../types/ecomint';
 import {formatKes, formatWeight} from '../../utils/formatters';
 import {EmptyView, ErrorView, LoadingSkeletonView} from '../StateViews';
+import {RiderDoorstepFlow, RiderDoorstepStepId} from './RiderDoorstepFlow';
+import {RiderHubOpsFlow, RiderHubOpsStepId} from './RiderHubOpsFlow';
 
-export type RiderScreenId = 'home' | 'trip-list' | 'trip-map' | 'next-stop' | 'wallet';
+export type RiderScreenId =
+  | 'home'
+  | 'trip-list'
+  | 'trip-map'
+  | 'next-stop'
+  | 'wallet'
+  | 'doorstep-verify'
+  | 'doorstep-weigh'
+  | 'doorstep-tag'
+  | 'doorstep-summary'
+  | 'doorstep-code'
+  | 'doorstep-missed'
+  | 'doorstep-load'
+  | 'hub-arrival'
+  | 'trip-summary'
+  | 'time-off'
+  | 'incident'
+  | 'profile';
 
 interface RiderScreensProps {
   pickups: PickupRecord[];
@@ -252,11 +269,6 @@ function getFirstName(fullName: string): string {
   return fullName.trim().split(/\s+/)[0] || fullName;
 }
 
-function getGoogleMapsUrl(address: string, landmark: string): string {
-  const query = encodeURIComponent(`${landmark}, ${address}, Nairobi, Kenya`);
-  return `https://www.google.com/maps/search/?api=1&query=${query}`;
-}
-
 function StatusChip({status}: {status: ItemStatus}) {
   const styleMap: Record<ItemStatus, string> = {
     Booked: 'bg-[#F2EFE6] text-[#0C291E] border-[#0C291E]/30',
@@ -296,20 +308,23 @@ export function RiderScreens({
   const [internalScreen, setInternalScreen] = useState<RiderScreenId>('home');
   const [selectedStopId, setSelectedStopId] = useState<string>('EM-1042');
   const [mapFocusStopId, setMapFocusStopId] = useState<string>('EM-1042');
-  const [weighingId, setWeighingId] = useState<string | null>(null);
+  const [navigatingStopId, setNavigatingStopId] = useState<string | null>(null);
   const [localStopStatuses, setLocalStopStatuses] = useState<Record<string, ItemStatus>>({});
   const [localPendingSync, setLocalPendingSync] = useState<number>(2);
   const [callBanner, setCallBanner] = useState<string | null>(null);
-
-  // Doorstep weighing & QR tagging draft state
-  const [draftGrams, setDraftGrams] = useState<Record<string, number>>({});
-  const [qrCode, setQrCode] = useState('QR-RKA-409');
 
   const activeScreen = activeScreenOverride ?? internalScreen;
 
   const navigateScreen = (next: RiderScreenId) => {
     setInternalScreen(next);
     onScreenChange?.(next);
+  };
+
+  const startInAppNavigation = (stop: RuakaRouteStop) => {
+    setSelectedStopId(stop.pickupId);
+    setMapFocusStopId(stop.pickupId);
+    setNavigatingStopId(stop.pickupId);
+    navigateScreen('trip-map');
   };
 
   // Build 14 ordered Ruaka stops syncing EM-1042 and EM-1045 with shared App state
@@ -448,19 +463,6 @@ export function RiderScreens({
     }
   };
 
-  const openWeighFlow = (pickup: PickupRecord) => {
-    const initial: Record<string, number> = {};
-    pickup.items.forEach((it) => {
-      initial[it.id] = it.doorstepGrams ?? it.estimatedGrams;
-    });
-    setDraftGrams(initial);
-    setQrCode(
-      pickup.qrBatchCode ||
-        `QR-${pickup.neighbourhood.slice(0, 3).toUpperCase()}-${pickup.id.slice(-3)}`
-    );
-    setWeighingId(pickup.id);
-  };
-
   const handleSyncButton = () => {
     setLocalPendingSync(0);
     onSyncOffline();
@@ -492,168 +494,122 @@ export function RiderScreens({
     </div>
   );
 
-  // Doorstep Weighing & QR Screen (kept live for full doorstep flow)
-  const weighingStop = pickups.find((p) => p.id === weighingId) || null;
-  if (weighingStop) {
-    let totalGrams = 0;
-    let totalKes = 0;
-    const computedItems: PickupItem[] = weighingStop.items.map((it, idx) => {
-      const g = Math.max(50, draftGrams[it.id] ?? it.estimatedGrams);
-      const kes = Math.max(50, Math.round((g / 1000) * it.ratePerKgKes));
-      totalGrams += g;
-      totalKes += kes;
-      return {
-        ...it,
-        doorstepGrams: g,
-        doorstepKes: kes,
-        qrTag: `${qrCode}-${String.fromCharCode(65 + idx)}`,
-      };
-    });
+  // 7-Screen Doorstep Flow (Item Verify, Weigh, Tag QR, Stop Summary, Pickup Code, Mark Missed, Load View)
+  const DOORSTEP_SCREEN_MAP: Partial<Record<RiderScreenId, RiderDoorstepStepId>> = {
+    'doorstep-verify': 'verify',
+    'doorstep-weigh': 'weigh',
+    'doorstep-tag': 'tag',
+    'doorstep-summary': 'summary',
+    'doorstep-code': 'pickup-code',
+    'doorstep-missed': 'missed',
+    'doorstep-load': 'load',
+  };
+
+  const activeDoorstepStep = DOORSTEP_SCREEN_MAP[activeScreen];
+  if (activeDoorstepStep) {
+    const stepToScreenId: Record<RiderDoorstepStepId, RiderScreenId> = {
+      verify: 'doorstep-verify',
+      weigh: 'doorstep-weigh',
+      tag: 'doorstep-tag',
+      summary: 'doorstep-summary',
+      'pickup-code': 'doorstep-code',
+      missed: 'doorstep-missed',
+      load: 'doorstep-load',
+    };
+
+    return (
+      <RiderDoorstepFlow
+        step={activeDoorstepStep}
+        stopPickup={selectedStop.linkedPickup}
+        minterFirstName={selectedStop.firstName}
+        stopOrder={selectedStop.order}
+        onChangeStep={(next) => navigateScreen(stepToScreenId[next])}
+        onBackToStop={() => navigateScreen('next-stop')}
+        onBackToTrip={() => navigateScreen('trip-list')}
+        onArrivingAtHub={() => navigateScreen('hub-arrival')}
+        onUpdateRiderStep={onUpdateRiderStep}
+      />
+    );
+  }
+
+  // 6-Screen Hub Arrival, Trip Summary, Earnings, Time Off, Incident, and Profile Flow
+  const HUB_OPS_SCREEN_MAP: Partial<Record<RiderScreenId, RiderHubOpsStepId>> = {
+    'hub-arrival': 'hub-arrival',
+    'trip-summary': 'trip-summary',
+    wallet: 'earnings',
+    'time-off': 'time-off',
+    incident: 'incident',
+    profile: 'profile',
+  };
+
+  const activeHubOpsStep = HUB_OPS_SCREEN_MAP[activeScreen];
+  if (activeHubOpsStep && stateMode === 'live') {
+    const hubOpsToScreenId: Record<RiderHubOpsStepId, RiderScreenId> = {
+      'hub-arrival': 'hub-arrival',
+      'trip-summary': 'trip-summary',
+      earnings: 'wallet',
+      'time-off': 'time-off',
+      incident: 'incident',
+      profile: 'profile',
+    };
+    const showBottomNav = activeScreen === 'wallet' || activeScreen === 'profile';
 
     return (
       <div className="flex flex-col h-full bg-[#FAF8F2]">
-        <div className="sticky top-0 z-20 bg-[#0C291E] text-white px-2 py-2 flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setWeighingId(null)}
-            aria-label="Back to stop"
-            className="min-w-[52px] min-h-[52px] flex items-center justify-center rounded-xl text-white active:bg-white/10"
+        <div className="flex-1 min-h-0">
+          <RiderHubOpsFlow
+            step={activeHubOpsStep}
+            onChangeStep={(next) => navigateScreen(hubOpsToScreenId[next])}
+            onBackHome={() => navigateScreen('home')}
+          />
+        </div>
+        {showBottomNav ? (
+          <nav
+            aria-label="Rider navigation"
+            className="sticky bottom-0 z-20 h-[68px] bg-white border-t-2 border-[#0C291E] grid grid-cols-4 shrink-0"
           >
-            <ArrowLeft className="w-6 h-6" />
-          </button>
-          <div className="min-w-0 flex-1">
-            <h2 className="text-base font-extrabold truncate">
-              Weigh &amp; tag · {getFirstName(weighingStop.minterName)}
-            </h2>
-            <p className="text-xs font-semibold text-[#A7EBC8] truncate">
-              {weighingStop.id} · {weighingStop.landmark}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex-1 overflow-y-auto phone-scroll p-3.5 space-y-3.5 pb-36">
-          <div className="rounded-2xl bg-white border-2 border-[#0C291E] p-3.5">
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <span className="text-xs font-extrabold text-[#0C291E] flex items-center gap-1.5">
-                <QrCode className="w-4 h-4 text-[#0D7A52]" aria-hidden="true" />
-                QR batch tag
-              </span>
-              <button
-                type="button"
-                onClick={() =>
-                  setQrCode(
-                    `QR-${weighingStop.neighbourhood.slice(0, 3).toUpperCase()}-${Math.floor(410 + Math.random() * 89)}`
-                  )
-                }
-                className="min-h-[44px] px-3.5 rounded-xl bg-[#2EE59D] border-2 border-[#0C291E] text-[#0C291E] font-extrabold text-xs"
-              >
-                Scan tag
-              </button>
-            </div>
-            <input
-              type="text"
-              value={qrCode}
-              onChange={(e) => setQrCode(e.target.value.toUpperCase())}
-              aria-label="QR batch sticker code"
-              className="w-full min-h-[48px] px-3 rounded-xl bg-[#FAF8F2] border-2 border-[#0C291E]/30 font-mono text-base font-extrabold text-[#0C291E]"
-            />
-          </div>
-
-          <div className="space-y-3">
-            {computedItems.map((it) => {
-              const g = it.doorstepGrams ?? it.estimatedGrams;
-              return (
-                <div
-                  key={it.id}
-                  className="rounded-2xl bg-white border-2 border-[#0C291E]/25 p-3.5 space-y-2.5"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-extrabold text-[#0C291E]">{it.name}</p>
-                      <p className="text-xs font-semibold text-[#446155] tabular-nums">
-                        {formatKes(it.ratePerKgKes)}/kg
-                      </p>
-                    </div>
-                    <p className="font-display text-lg font-extrabold text-[#0D6E48] tabular-nums">
-                      {formatKes(it.doorstepKes || 0)}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 pt-1">
-                    <button
-                      type="button"
-                      aria-label={`Decrease weight for ${it.name}`}
-                      onClick={() =>
-                        setDraftGrams((prev) => ({
-                          ...prev,
-                          [it.id]: Math.max(50, g - 100),
-                        }))
-                      }
-                      className="w-14 h-14 rounded-xl bg-[#F2EFE6] border-2 border-[#0C291E] text-[#0C291E] flex items-center justify-center active:scale-95"
-                    >
-                      <Minus className="w-6 h-6" />
-                    </button>
-                    <div className="flex-1 text-center">
-                      <p className="font-display text-xl font-extrabold text-[#0C291E] tabular-nums flex items-center justify-center gap-1.5">
-                        <Scale className="w-5 h-5 text-[#0D7A52]" aria-hidden="true" />
-                        {formatWeight(g)}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      aria-label={`Increase weight for ${it.name}`}
-                      onClick={() =>
-                        setDraftGrams((prev) => ({
-                          ...prev,
-                          [it.id]: g + 100,
-                        }))
-                      }
-                      className="w-14 h-14 rounded-xl bg-[#2EE59D] border-2 border-[#0C291E] text-[#0C291E] flex items-center justify-center active:scale-95"
-                    >
-                      <Plus className="w-6 h-6" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="sticky bottom-0 z-20 bg-white border-t-2 border-[#0C291E] p-3.5">
-          <div className="flex items-center justify-between mb-2.5">
-            <div>
-              <p className="text-xs font-bold text-[#446155]">Doorstep total</p>
-              <p className="font-display text-2xl font-extrabold text-[#0C291E] tabular-nums">
-                {formatKes(totalKes)}
-              </p>
-            </div>
-            <div className="text-right">
-              <p className="text-xs font-bold text-[#446155]">Scale</p>
-              <p className="font-display text-lg font-extrabold text-[#0C291E] tabular-nums">
-                {formatWeight(totalGrams)}
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              onUpdateRiderStep(weighingStop.id, 'Collected', {
-                items: computedItems,
-                finalDoorstepKes: totalKes,
-                totalDoorstepGrams: totalGrams,
-                qrBatchCode: qrCode,
-                offlineQueued: stateMode === 'offline' || showOfflineBannerOverride,
-              });
-              setWeighingId(null);
-              navigateScreen('trip-list');
-            }}
-            className="w-full min-h-[60px] rounded-2xl bg-[#2EE59D] border-2 border-[#0C291E] text-[#0C291E] font-extrabold text-base flex items-center justify-center gap-2 active:scale-[0.98]"
-          >
-            <Check className="w-6 h-6" aria-hidden="true" />
-            <span>Lock payout &amp; mark collected</span>
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={() => navigateScreen('home')}
+              className="flex flex-col items-center justify-center gap-0.5 min-h-[56px] text-[#446155] font-bold"
+            >
+              <Bike className="w-5 h-5" aria-hidden="true" />
+              <span className="text-[11px]">Trip</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateScreen('doorstep-load')}
+              className="flex flex-col items-center justify-center gap-0.5 min-h-[56px] text-[#446155] font-bold"
+            >
+              <Package className="w-5 h-5" aria-hidden="true" />
+              <span className="text-[11px]">Load</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateScreen('wallet')}
+              className={`flex flex-col items-center justify-center gap-0.5 min-h-[56px] ${
+                activeScreen === 'wallet'
+                  ? 'bg-[#E6F7EF] text-[#0C291E] font-extrabold'
+                  : 'text-[#446155] font-bold'
+              }`}
+            >
+              <Wallet className="w-5 h-5" aria-hidden="true" />
+              <span className="text-[11px]">My Wallet</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateScreen('profile')}
+              className={`flex flex-col items-center justify-center gap-0.5 min-h-[56px] ${
+                activeScreen === 'profile'
+                  ? 'bg-[#E6F7EF] text-[#0C291E] font-extrabold'
+                  : 'text-[#446155] font-bold'
+              }`}
+            >
+              <User className="w-5 h-5" aria-hidden="true" />
+              <span className="text-[11px]">Profile</span>
+            </button>
+          </nav>
+        ) : null}
       </div>
     );
   }
@@ -731,17 +687,16 @@ export function RiderScreens({
               </div>
             </div>
 
-            {/* Extra-large gloved Navigate & Call buttons */}
+            {/* Extra-large gloved Navigate (in-app Map) & Call buttons */}
             <div className="grid grid-cols-2 gap-2.5 pt-1">
-              <a
-                href={getGoogleMapsUrl(selectedStop.address, selectedStop.landmark)}
-                target="_blank"
-                rel="noopener noreferrer"
+              <button
+                type="button"
+                onClick={() => startInAppNavigation(selectedStop)}
                 className="min-h-[60px] rounded-2xl bg-[#0C291E] text-white font-extrabold text-base flex items-center justify-center gap-2 active:scale-[0.98]"
               >
                 <Navigation className="w-5 h-5 text-[#2EE59D]" aria-hidden="true" />
                 <span>Navigate</span>
-              </a>
+              </button>
               <a
                 href={`tel:${selectedStop.phone.replace(/\s+/g, '')}`}
                 onClick={() => setCallBanner(`Calling ${selectedStop.firstName} · ${selectedStop.phone}`)}
@@ -813,7 +768,7 @@ export function RiderScreens({
             <div className="grid grid-cols-3 gap-2.5">
               <button
                 type="button"
-                onClick={() => updateStopStatus(selectedStop, 'Missed')}
+                onClick={() => navigateScreen('doorstep-missed')}
                 className="col-span-1 min-h-[64px] rounded-2xl bg-[#FDECEC] border-2 border-[#B42318] text-[#9E1C1C] font-extrabold text-sm flex items-center justify-center gap-1 active:scale-[0.98]"
               >
                 <X className="w-5 h-5" aria-hidden="true" />
@@ -833,20 +788,11 @@ export function RiderScreens({
           {isArrived ? (
             <button
               type="button"
-              onClick={() => {
-                if (selectedStop.linkedPickup) {
-                  openWeighFlow(selectedStop.linkedPickup);
-                } else {
-                  updateStopStatus(selectedStop, 'Collected');
-                  navigateScreen('trip-list');
-                }
-              }}
+              onClick={() => navigateScreen('doorstep-verify')}
               className="w-full min-h-[64px] rounded-2xl bg-[#F5B700] border-2 border-[#0C291E] text-[#0C291E] font-extrabold text-lg flex items-center justify-center gap-2 active:scale-[0.98]"
             >
               <Scale className="w-6 h-6" aria-hidden="true" />
-              <span>
-                {selectedStop.linkedPickup ? 'Weigh & tag items' : 'Mark collected'}
-              </span>
+              <span>Verify &amp; weigh items</span>
             </button>
           ) : null}
 
@@ -1048,8 +994,37 @@ export function RiderScreens({
               </div>
             </div>
           ) : (
-            /* Map Tab with 14 Numbered Pins + Hub Pin */
+            /* Map Tab with 14 Numbered Pins + In-App Navigation Route */
             <div className="p-3.5 space-y-3">
+              {navigatingStopId ? (() => {
+                const targetStop =
+                  ruakaStops.find((s) => s.pickupId === navigatingStopId) || mapFocusedStop;
+                return (
+                  <div className="rounded-2xl bg-[#0C291E] text-white border-2 border-[#0C291E] p-3.5 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-11 h-11 rounded-xl bg-[#2EE59D] text-[#0C291E] flex items-center justify-center shrink-0">
+                        <Navigation className="w-6 h-6" aria-hidden="true" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-extrabold text-[#2EE59D] uppercase tracking-wider">
+                          2 min · 450 m to #{targetStop.order} {targetStop.firstName}
+                        </p>
+                        <p className="text-sm font-extrabold text-white truncate mt-0.5">
+                          Via Limuru Rd · {targetStop.landmark}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setNavigatingStopId(null)}
+                      className="min-h-[40px] px-2.5 rounded-xl bg-[#163D2E] border border-[#2EE59D]/40 text-xs font-extrabold text-white shrink-0"
+                    >
+                      Exit
+                    </button>
+                  </div>
+                );
+              })() : null}
+
               <div className="rounded-2xl bg-white border-2 border-[#0C291E] overflow-hidden">
                 <div className="relative w-full h-[300px] bg-[#E8F1EB]">
                   <svg
@@ -1089,11 +1064,40 @@ export function RiderScreens({
                       }
                       fill="none"
                       stroke="#0C291E"
+                      strokeOpacity={navigatingStopId ? '0.28' : '0.85'}
                       strokeWidth="3.5"
                       strokeDasharray="6 5"
                       strokeLinecap="round"
                       strokeLinejoin="round"
                     />
+
+                    {/* Active In-App Turn-by-Turn Navigation Leg */}
+                    {navigatingStopId ? (() => {
+                      const targetStop =
+                        ruakaStops.find((s) => s.pickupId === navigatingStopId) || mapFocusedStop;
+                      const riderX = 204;
+                      const riderY = 76;
+                      const midX = Math.round((riderX + targetStop.pinX) / 2);
+                      const midY = Math.min(riderY, targetStop.pinY) - 10;
+                      return (
+                        <>
+                          <path
+                            d={`M ${riderX} ${riderY} Q ${midX} ${midY} ${targetStop.pinX} ${targetStop.pinY}`}
+                            fill="none"
+                            stroke="#0C291E"
+                            strokeWidth="7"
+                            strokeLinecap="round"
+                          />
+                          <path
+                            d={`M ${riderX} ${riderY} Q ${midX} ${midY} ${targetStop.pinX} ${targetStop.pinY}`}
+                            fill="none"
+                            stroke="#2EE59D"
+                            strokeWidth="4"
+                            strokeLinecap="round"
+                          />
+                        </>
+                      );
+                    })() : null}
 
                     {/* Landmark labels */}
                     <text x="150" y="54" fontSize="9" fontWeight="700" fill="#2D4A3E">
@@ -1135,7 +1139,8 @@ export function RiderScreens({
                         stop.status === 'Received at hub' ||
                         stop.status === 'Completed';
                       const isFocused = mapFocusedStop.pickupId === stop.pickupId;
-                      const radius = isFocused ? 15 : 11.5;
+                      const isTarget = navigatingStopId === stop.pickupId;
+                      const radius = isFocused || isTarget ? 15 : 11.5;
 
                       return (
                         <g
@@ -1144,34 +1149,51 @@ export function RiderScreens({
                           onClick={() => setMapFocusStopId(stop.pickupId)}
                           className="cursor-pointer"
                         >
-                          {isFocused ? (
-                            <circle r={20} fill="#2EE59D" fillOpacity="0.4" />
+                          {isFocused || isTarget ? (
+                            <circle r={21} fill="#2EE59D" fillOpacity="0.45" />
                           ) : null}
                           <circle
                             r={radius}
                             fill={
-                              isFocused
+                              isFocused || isTarget
                                 ? '#2EE59D'
                                 : isDone
                                 ? '#0D7A52'
                                 : '#FFFFFF'
                             }
                             stroke="#0C291E"
-                            strokeWidth={isFocused ? 3 : 2}
+                            strokeWidth={isFocused || isTarget ? 3 : 2}
                           />
                           <text
                             x="0"
                             y="4"
                             textAnchor="middle"
-                            fontSize={isFocused ? '12' : '10'}
+                            fontSize={isFocused || isTarget ? '12' : '10'}
                             fontWeight="800"
-                            fill={isFocused || !isDone ? '#0C291E' : '#FFFFFF'}
+                            fill={isFocused || isTarget || !isDone ? '#0C291E' : '#FFFFFF'}
                           >
                             {stop.order}
                           </text>
                         </g>
                       );
                     })}
+
+                    {/* Live Kevin Rider Bike Marker when navigating */}
+                    {navigatingStopId ? (
+                      <g transform="translate(204, 76)">
+                        <circle r="11" fill="#F5B700" stroke="#0C291E" strokeWidth="2.5" />
+                        <text
+                          x="0"
+                          y="3.5"
+                          textAnchor="middle"
+                          fontSize="8.5"
+                          fontWeight="900"
+                          fill="#0C291E"
+                        >
+                          YOU
+                        </text>
+                      </g>
+                    ) : null}
                   </svg>
                 </div>
 
@@ -1210,18 +1232,27 @@ export function RiderScreens({
                 </div>
 
                 <div className="grid grid-cols-2 gap-2.5">
-                  <a
-                    href={getGoogleMapsUrl(
-                      mapFocusedStop.address,
-                      mapFocusedStop.landmark
-                    )}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="min-h-[54px] rounded-xl bg-white border-2 border-[#0C291E] text-[#0C291E] font-extrabold text-sm flex items-center justify-center gap-1.5 active:scale-[0.98]"
-                  >
-                    <Navigation className="w-4 h-4 text-[#0D7A52]" aria-hidden="true" />
-                    <span>Navigate</span>
-                  </a>
+                  {navigatingStopId === mapFocusedStop.pickupId ? (
+                    <a
+                      href={`tel:${mapFocusedStop.phone.replace(/\s+/g, '')}`}
+                      onClick={() =>
+                        setCallBanner(`Calling ${mapFocusedStop.firstName} · ${mapFocusedStop.phone}`)
+                      }
+                      className="min-h-[54px] rounded-xl bg-white border-2 border-[#0C291E] text-[#0C291E] font-extrabold text-sm flex items-center justify-center gap-1.5 active:scale-[0.98]"
+                    >
+                      <Phone className="w-4 h-4 text-[#0D7A52]" aria-hidden="true" />
+                      <span>Call</span>
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => startInAppNavigation(mapFocusedStop)}
+                      className="min-h-[54px] rounded-xl bg-[#0C291E] text-white font-extrabold text-sm flex items-center justify-center gap-1.5 active:scale-[0.98]"
+                    >
+                      <Navigation className="w-4 h-4 text-[#2EE59D]" aria-hidden="true" />
+                      <span>Navigate</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -1234,6 +1265,20 @@ export function RiderScreens({
                     <ArrowRight className="w-4 h-4" aria-hidden="true" />
                   </button>
                 </div>
+
+                {callBanner ? (
+                  <div className="rounded-xl bg-[#E1F7ED] border border-[#0D7A52] px-3 py-2 flex items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-[#0A5739] truncate">{callBanner}</span>
+                    <button
+                      type="button"
+                      onClick={() => setCallBanner(null)}
+                      aria-label="Dismiss call notice"
+                      className="text-xs font-extrabold text-[#0C291E] px-2 py-1"
+                    >
+                      OK
+                    </button>
+                  </div>
+                ) : null}
               </div>
             </div>
           )}
@@ -1397,7 +1442,7 @@ export function RiderScreens({
       {/* High-Contrast Gloved Bottom Navigation (68px) */}
       <nav
         aria-label="Rider navigation"
-        className="sticky bottom-0 z-20 h-[68px] bg-white border-t-2 border-[#0C291E] grid grid-cols-2 shrink-0"
+        className="sticky bottom-0 z-20 h-[68px] bg-white border-t-2 border-[#0C291E] grid grid-cols-4 shrink-0"
       >
         <button
           type="button"
@@ -1408,8 +1453,16 @@ export function RiderScreens({
               : 'text-[#446155] font-bold'
           }`}
         >
-          <Bike className="w-6 h-6" aria-hidden="true" />
-          <span className="text-xs">Trip</span>
+          <Bike className="w-5 h-5" aria-hidden="true" />
+          <span className="text-[11px]">Trip</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => navigateScreen('doorstep-load')}
+          className="flex flex-col items-center justify-center gap-0.5 min-h-[56px] text-[#446155] font-bold"
+        >
+          <Package className="w-5 h-5" aria-hidden="true" />
+          <span className="text-[11px]">Load</span>
         </button>
         <button
           type="button"
@@ -1420,8 +1473,16 @@ export function RiderScreens({
               : 'text-[#446155] font-bold'
           }`}
         >
-          <Wallet className="w-6 h-6" aria-hidden="true" />
-          <span className="text-xs">My Wallet</span>
+          <Wallet className="w-5 h-5" aria-hidden="true" />
+          <span className="text-[11px]">My Wallet</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => navigateScreen('profile')}
+          className="flex flex-col items-center justify-center gap-0.5 min-h-[56px] text-[#446155] font-bold"
+        >
+          <User className="w-5 h-5" aria-hidden="true" />
+          <span className="text-[11px]">Profile</span>
         </button>
       </nav>
     </div>

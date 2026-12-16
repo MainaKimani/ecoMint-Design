@@ -44,6 +44,7 @@ import {
   AdminTripRecord,
   AdminTripsWorkspace,
 } from './AdminRegionsTripsPickups';
+import {AdminPricingCatalogueWorkspace} from './AdminPricingCatalogueViews';
 
 export type AdminNavId =
   | 'dashboard'
@@ -2050,11 +2051,16 @@ export function AdminWebConsole() {
             />
           )}
 
+          {activeNav === 'pricing' && (
+            <AdminPricingCatalogueWorkspace initialTab="catalogue" />
+          )}
+
           {activeNav !== 'dashboard' &&
             activeNav !== 'approvals' &&
             activeNav !== 'regions' &&
             activeNav !== 'trips' &&
-            activeNav !== 'pickups' && (
+            activeNav !== 'pickups' &&
+            activeNav !== 'pricing' && (
               <AdminSecondaryViews
                 section={activeNav}
                 trips={secondaryTrips}

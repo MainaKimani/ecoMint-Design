@@ -10,6 +10,7 @@ import {
   Users,
   Wrench,
 } from 'lucide-react';
+import {AdminRiderRateAgreementsView} from './AdminPricingCatalogueViews';
 
 export type AdminSecondarySectionId =
   | 'trips'
@@ -108,6 +109,7 @@ export function AdminSecondaryViews({
   const [sharedPhoneLimit, setSharedPhoneLimit] = useState('3');
   const [settingsSaved, setSettingsSaved] = useState(false);
   const [pricingRows, setPricingRows] = useState(INITIAL_PRICING_RULES);
+  const [peopleTab, setPeopleTab] = useState<'directory' | 'rider-rates'>('rider-rates');
 
   if (section === 'trips') {
     return (
@@ -372,39 +374,66 @@ export function AdminSecondaryViews({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-xl font-bold text-[#0C291E]">
-              People &amp; role access
+              People, role access &amp; rider rate agreements
             </h2>
             <p className="text-xs text-[#5A7569] mt-0.5">
-              Admins, Hub Leads, Grading Technicians, and verified Mint Riders
+              Admins, Hub Leads, Grading Technicians, and per-rider fee contracts
             </p>
           </div>
-          <Users className="w-5 h-5 text-[#0D7A52]" aria-hidden="true" />
+          <div className="inline-flex items-center gap-1 p-1 rounded-2xl bg-white border border-[#E2DDD0]">
+            <button
+              type="button"
+              onClick={() => setPeopleTab('rider-rates')}
+              className={`min-h-[36px] px-3.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors ${
+                peopleTab === 'rider-rates'
+                  ? 'bg-[#0C291E] text-white'
+                  : 'text-[#446155] hover:text-[#0C291E]'
+              }`}
+            >
+              Rider rate agreements
+            </button>
+            <button
+              type="button"
+              onClick={() => setPeopleTab('directory')}
+              className={`min-h-[36px] px-3.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors ${
+                peopleTab === 'directory'
+                  ? 'bg-[#0C291E] text-white'
+                  : 'text-[#446155] hover:text-[#0C291E]'
+              }`}
+            >
+              Team &amp; role directory
+            </button>
+          </div>
         </div>
 
-        <section className="rounded-2xl bg-white border border-[#E2DDD0] overflow-hidden">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-[#F2EFE6] border-b border-[#E2DDD0] text-xs font-semibold text-[#446155]">
-                <th className="py-3.5 px-5">Name</th>
-                <th className="py-3.5 px-5">Role</th>
-                <th className="py-3.5 px-5">Assigned Hub / Zone</th>
-                <th className="py-3.5 px-5">2FA security</th>
-                <th className="py-3.5 px-5">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#ECE8DD] text-sm">
-              {PEOPLE_DIRECTORY.map((person) => (
-                <tr key={person.id}>
-                  <td className="py-4 px-5 font-bold text-[#0C291E]">{person.name}</td>
-                  <td className="py-4 px-5 text-xs font-semibold text-[#446155]">{person.role}</td>
-                  <td className="py-4 px-5 text-xs text-[#446155]">{person.zone}</td>
-                  <td className="py-4 px-5 font-mono text-xs text-[#0D6E48]">{person.twoFa}</td>
-                  <td className="py-4 px-5 text-xs font-bold text-[#0C291E]">{person.status}</td>
+        {peopleTab === 'rider-rates' ? (
+          <AdminRiderRateAgreementsView />
+        ) : (
+          <section className="rounded-2xl bg-white border border-[#E2DDD0] overflow-hidden">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-[#F2EFE6] border-b border-[#E2DDD0] text-xs font-semibold text-[#446155]">
+                  <th className="py-3.5 px-5">Name</th>
+                  <th className="py-3.5 px-5">Role</th>
+                  <th className="py-3.5 px-5">Assigned Hub / Zone</th>
+                  <th className="py-3.5 px-5">2FA security</th>
+                  <th className="py-3.5 px-5">Status</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
+              </thead>
+              <tbody className="divide-y divide-[#ECE8DD] text-sm">
+                {PEOPLE_DIRECTORY.map((person) => (
+                  <tr key={person.id}>
+                    <td className="py-4 px-5 font-bold text-[#0C291E]">{person.name}</td>
+                    <td className="py-4 px-5 text-xs font-semibold text-[#446155]">{person.role}</td>
+                    <td className="py-4 px-5 text-xs text-[#446155]">{person.zone}</td>
+                    <td className="py-4 px-5 font-mono text-xs text-[#0D6E48]">{person.twoFa}</td>
+                    <td className="py-4 px-5 text-xs font-bold text-[#0C291E]">{person.status}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        )}
       </div>
     );
   }
